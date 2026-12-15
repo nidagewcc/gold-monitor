@@ -1,7 +1,7 @@
 /* 持仓卡：按积存金赎回价估值；累计浮动盈亏 + 今日实时盈亏；支持编辑与隐私模式 */
 window.PositionCard = {
   props: ["position", "sellPrice", "privacy"],
-  emits: ["saved"],
+  emits: ["saved", "new-trade"],
   data() {
     return { editing: false, grams: "", cost: "", saving: false };
   },
@@ -89,6 +89,7 @@ window.PositionCard = {
         <h3>我的持仓</h3>
         <div class="row" style="gap:8px">
           <button class="btn ghost sm" @click="togglePrivacy">{{ privacy ? '亮牌' : '打码' }}</button>
+          <button class="btn ghost sm" @click="$emit('new-trade')">录入交易</button>
           <button class="btn ghost sm" @click="openEdit">编辑</button>
         </div>
       </div>

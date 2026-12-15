@@ -4,13 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>积存金价格监控</title>
-  <link rel="stylesheet" href="/css/app.css?v=20261124a">
+  <link rel="stylesheet" href="/css/app.css?v=20261215a">
 </head>
 <body>
 <div id="app" v-cloak>
   <header class="topbar">
     <div class="brand">积存金监控</div>
-    <market-badge :market="market"></market-badge>
     <span class="badge closed" v-if="!s.online" title="实时连接已断开，正在自动重连">离线 · 缓存</span>
     <div class="spacer"></div>
     <span class="clock">{{ s.snapshot.date }} {{ s.snapshot.time }}</span>
@@ -22,47 +21,46 @@
     </div>
   </header>
 
-  <nav class="tabbar">
-    <button v-for="t in tabs" :key="t.key"
-            :class="{ on: tab === t.key }" @click="go(t.key)">{{ t.label }}</button>
-  </nav>
-
   <main class="app-wrap">
-    <section v-if="tab === 'market'" class="market-flow">
+    <div class="page-head">
+      <div class="page-title">
+        <h1>{{ page.title }}</h1>
+        <p>{{ page.subtitle }}</p>
+      </div>
+      <div class="head-actions">
+        <market-badge v-if="tab === 'overview'" :market="market"></market-badge>
+      </div>
+    </div>
+
+    <nav class="tabbar" role="tablist" aria-label="主要功能">
+      <button v-for="t in tabs" :key="t.key"
+              role="tab" :aria-selected="tab === t.key" :aria-controls="'view-' + t.key"
+              :class="{ on: tab === t.key }" @click="go(t.key)">{{ t.label }}</button>
+    </nav>
+
+    <section id="view-overview" role="tabpanel" v-if="tab === 'overview'" class="workspace-stack">
       <price-card :prices="s.snapshot.prices"
-                  :sources="sources"
-                  :source="source"
                   :time="s.snapshot.time"
                   :date="s.snapshot.date"
                   :high="s.snapshot.high"
                   :low="s.snapshot.low"
-                  :market="market"
-                  :stale="s.stale"></price-card>
-      <position-card :position="s.position" :sell-price="sellPrice" :privacy="privacy"></position-card>
-      <div class="grid2">
-        <calc-panel :sell-price="sellPrice" :position="s.position" :privacy="privacy"></calc-panel>
-        <avg-down-panel :sell-price="sellPrice" :buy-price="buyPrice"
-                        :position="s.position" :privacy="privacy"></avg-down-panel>
+                  :stale="s.stale"
+                  :local-stats="localStats"></price-card>
+      <position-card :position="s.position" :sell-price="sellPrice" :privacy="privacy"
+                     @new-trade="openTradeEntry"></position-card>
+      <div class="overview-grid">
+        <chart-panel :position="s.position" :privacy="privacy"
+                     @local-stats="onLocalStats"></chart-panel>
+        <calc-workspace :sell-price="sellPrice" :buy-price="buyPrice"
+                        :position="s.position" :privacy="privacy"></calc-workspace>
       </div>
     </section>
 
-    <section v-else-if="tab === 'chart'">
-      <chart-panel :position="s.position" :privacy="privacy" :source="source"></chart-panel>
+    <section id="view-pl" role="tabpanel" v-else-if="tab === 'pl'">
+      <pl-workspace ref="plWorkspace" @changed="refreshPosition"></pl-workspace>
     </section>
 
-    <section v-else-if="tab === 'trades'">
-      <trades-panel></trades-panel>
-    </section>
-
-    <section v-else-if="tab === 'pl'">
-      <pl-calendar></pl-calendar>
-    </section>
-
-    <section v-else-if="tab === 'plans'">
-      <plans-panel :current-price="buyPrice"></plans-panel>
-    </section>
-
-    <section v-else-if="tab === 'settings'">
+    <section id="view-settings" role="tabpanel" v-else-if="tab === 'settings'">
       <settings-panel></settings-panel>
     </section>
   </main>
@@ -75,18 +73,19 @@
 <script src="/js/api.js?v=20261124a"></script>
 <script src="/js/store.js?v=20261124a"></script>
 <script src="/js/components/market-badge.js?v=20261124a"></script>
-<script src="/js/components/price-card.js?v=20261124a"></script>
-<script src="/js/components/position-card.js?v=20261124a"></script>
+<script src="/js/components/price-card.js?v=20261215a"></script>
+<script src="/js/components/position-card.js?v=20261215a"></script>
 <script src="/js/components/toast-stack.js?v=20261124a"></script>
-<script src="/js/components/trades-panel.js?v=20261124a"></script>
-<script src="/js/components/pl-calendar.js?v=20261124a"></script>
-<script src="/js/components/plans-panel.js?v=20261124a"></script>
-<script src="/js/components/chart-panel.js?v=20261124d"></script>
-<script src="/js/components/settings-panel.js?v=20261124a"></script>
+<script src="/js/components/trades-panel.js?v=20261215a"></script>
+<script src="/js/components/pl-calendar.js?v=20261215a"></script>
+<script src="/js/components/pl-workspace.js?v=20261215a"></script>
+<script src="/js/components/chart-panel.js?v=20261215a"></script>
+<script src="/js/components/settings-panel.js?v=20261215a"></script>
 <script src="/js/components/wx-panel.js?v=20261124a"></script>
 <script src="/js/components/admin-panel.js?v=20261124a"></script>
-<script src="/js/components/calc-panel.js?v=20261124a"></script>
-<script src="/js/components/avg-down-panel.js?v=20261124a"></script>
-<script src="/js/app.js?v=20261124a"></script>
+<script src="/js/components/calc-panel.js?v=20261215a"></script>
+<script src="/js/components/avg-down-panel.js?v=20261215a"></script>
+<script src="/js/components/calc-workspace.js?v=20261215a"></script>
+<script src="/js/app.js?v=20261215a"></script>
 </body>
 </html>

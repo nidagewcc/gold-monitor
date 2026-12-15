@@ -17,6 +17,10 @@ window.SettingsPanel = {
   computed: {
     sources() { return store.sources || {}; },
     isAdmin() { return !!(store.user && store.user.is_admin); },
+    theme() { return (store.settings && store.settings.theme) || "light"; },
+  },
+  watch: {
+    theme(v) { this.form.theme = v; },
   },
   methods: {
     async save() {

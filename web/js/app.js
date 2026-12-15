@@ -3,25 +3,40 @@
   const { createApp } = Vue;
   const s = window.store;
 
+  const PAGES = {
+    overview: { title: "行情总览", subtitle: "看积存金价格与持仓，做赎回、补仓测算" },
+    pl: { title: "盈亏与交易", subtitle: "日历核对每日结果，流水核对每笔成交" },
+    settings: { title: "设置", subtitle: "行情、提醒、隐私与数据管理" },
+  };
+
+  function initialTab() {
+    const saved = localStorage.getItem("gm_tab") || "overview";
+    // 旧版本的独立页签合并到三个工作区，避免升级后停在不存在的页面。
+    const aliases = {
+      market: "overview", chart: "overview",
+      trades: "pl", pl: "pl",
+      plans: "overview",
+    };
+    const tab = aliases[saved] || saved;
+    return PAGES[tab] ? tab : "overview";
+  }
+
   const App = {
     data() {
       return {
         s,
         es: null,
-        tab: localStorage.getItem("gm_tab") || "market",
+        tab: initialTab(),
+        localStats: null,
         tabs: [
-          { key: "market", label: "行情" },
-          { key: "chart", label: "走势" },
-          { key: "trades", label: "交易" },
-          { key: "pl", label: "盈亏" },
-          { key: "plans", label: "补仓计划" },
+          { key: "overview", label: "总览" },
+          { key: "pl", label: "盈亏与交易" },
           { key: "settings", label: "设置" },
         ],
       };
     },
     computed: {
-      source() { return (s.settings && s.settings.source) || "jicun_active"; },
-      sources() { return s.sources || {}; },
+      page() { return PAGES[this.tab] || PAGES.overview; },
       sellPrice() { return (s.snapshot.prices && s.snapshot.prices.jicun_sell) || 0; },
       buyPrice() { return (s.snapshot.prices && s.snapshot.prices.jicun_active) || 0; },
       market() { return s.snapshot.market || {}; },
@@ -62,9 +77,29 @@
       },
 
       go(key) {
+        if (!PAGES[key]) return;
         this.tab = key;
         try { localStorage.setItem("gm_tab", key); } catch (e) { /* 忽略 */ }
         window.scrollTo({ top: 0, behavior: "smooth" });
+      },
+
+      async openTradeEntry() {
+        this.tab = "pl";
+        try { localStorage.setItem("gm_tab", "pl"); } catch (e) { /* 忽略 */ }
+        await this.$nextTick();
+        if (this.$refs.plWorkspace) this.$refs.plWorkspace.openEntry();
+      },
+
+      async refreshPosition() {
+        try {
+          s.position = await api.get("/api/position");
+        } catch (e) {
+          pushToast("持仓刷新失败", e.message, "up");
+        }
+      },
+
+      onLocalStats(stats) {
+        this.localStats = stats;
       },
 
       applyTick(ev) {
@@ -104,6 +139,7 @@
           const d = JSON.parse(e.data);
           pushToast(d.title, d.message, d.kind);
         });
+        // 后台计划提醒暂未删除；独立计划页不再作为主要功能展示。
         es.addEventListener("plan", (e) => {
           const d = JSON.parse(e.data);
           pushToast(d.title, d.message, "plan");
@@ -131,12 +167,13 @@
     .component("toast-stack", window.ToastStack)
     .component("trades-panel", window.TradesPanel)
     .component("pl-calendar", window.PlCalendar)
-    .component("plans-panel", window.PlansPanel)
+    .component("pl-workspace", window.PlWorkspace)
     .component("chart-panel", window.ChartPanel)
     .component("settings-panel", window.SettingsPanel)
     .component("wx-panel", window.WxPanel)
     .component("admin-panel", window.AdminPanel)
     .component("calc-panel", window.CalcPanel)
     .component("avg-down-panel", window.AvgDownPanel)
+    .component("calc-workspace", window.CalcWorkspace)
     .mount("#app");
 })();

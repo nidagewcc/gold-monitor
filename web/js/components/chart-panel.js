@@ -1,9 +1,10 @@
-/* 走势图：今日分时 / 历史日K / 本地采集分时，叠加成本线与补仓计划线 */
+/* 走势图：默认本地积存金赎回价分时，保留在线黄金9999备用入口与日K。 */
 window.ChartPanel = {
-  props: ["position", "privacy", "source"],
+  props: ["position", "privacy"],
+  emits: ["local-stats"],
   data() {
     return {
-      mode: "trend",
+      mode: "local",
       loading: true,
       error: "",
       labels: [],
@@ -13,7 +14,6 @@ window.ChartPanel = {
       preClose: null,
       localDays: [],
       localDay: "",
-      planPrices: [],
       trades: [],
       trendDate: "",
       chart: null,
@@ -30,6 +30,38 @@ window.ChartPanel = {
       const c = Number((this.position && this.position.cost) || 0);
       return g > 0 ? c / g : 0;
     },
+    validValues() {
+      return (this.values || []).map(Number).filter((v) => Number.isFinite(v));
+    },
+    stats() {
+      const vs = this.validValues;
+      if (!vs.length) return { latest: 0, high: 0, low: 0, avg: 0 };
+      return {
+        latest: vs[vs.length - 1],
+        high: Math.max(...vs),
+        low: Math.min(...vs),
+        avg: vs.reduce((a, b) => a + b, 0) / vs.length,
+      };
+    },
+    axisRange() {
+      const vs = this.validValues;
+      if (!vs.length) return { min: undefined, max: undefined };
+      const low = Math.min(...vs);
+      const high = Math.max(...vs);
+      // 纵轴只跟随当前图内价格。远离现价的成本/成交标记不能把日内波动压平。
+      const pad = Math.max((high - low) * 0.12, Math.abs(high) * 0.0008, 0.01);
+      return {
+        min: Number((low - pad).toFixed(2)),
+        max: Number((high + pad).toFixed(2)),
+      };
+    },
+    costInRange() {
+      if (this.privacy || !(this.costPx > 0) || !this.validValues.length) return false;
+      return this.costPx >= this.axisRange.min && this.costPx <= this.axisRange.max;
+    },
+    costOutside() {
+      return !this.privacy && this.costPx > 0 && !!this.validValues.length && !this.costInRange;
+    },
   },
   watch: {
     mode() { this.load(); },
@@ -44,7 +76,6 @@ window.ChartPanel = {
   },
   mounted() {
     window.addEventListener("resize", this.resize);
-    this.loadPlans();
     this.loadTrades();
     this.load();
     this.timer = setInterval(() => this.load(true), 180000);
@@ -63,12 +94,6 @@ window.ChartPanel = {
       } else {
         this.scheduleDraw();
       }
-    },
-    async loadPlans() {
-      try {
-        const rows = await api.get("/api/plans");
-        this.planPrices = rows.map((r) => Number(r.price)).filter((p) => p > 0);
-      } catch (e) { /* 忽略 */ }
     },
     async loadTrades() {
       try {
@@ -159,6 +184,12 @@ window.ChartPanel = {
           this.labels = pts.map((p) => p[0]);
           this.values = pts.map((p) => p[1]);
           this.preClose = null;
+          this.$emit("local-stats", {
+            day: d.day || this.localDay,
+            count: pts.length,
+            first: pts.length ? pts[0][0] : "",
+            last: pts.length ? pts[pts.length - 1][0] : "",
+          });
         }
       } catch (e) {
         if (!isCurrent()) return;
@@ -227,23 +258,14 @@ window.ChartPanel = {
       const line = col("--line");
 
       const marks = [];
-      if (!this.privacy && this.costPx > 0) {
+      if (this.costInRange) {
         marks.push({
           yAxis: this.costPx,
           lineStyle: { color: txt3, type: "dashed", width: 1 },
           label: { formatter: `成本 ${this.costPx.toFixed(2)}`, color: txt3 },
         });
       }
-      if (!this.privacy) {
-        this.planPrices.forEach((p) => {
-          marks.push({
-            yAxis: p,
-            lineStyle: { color: accent, type: "dashed", width: 1, opacity: 0.6 },
-            label: { formatter: `计划 ${p}`, color: accent },
-          });
-        });
-      }
-      if (this.preClose) {
+      if (this.preClose && this.preClose >= this.axisRange.min && this.preClose <= this.axisRange.max) {
         marks.push({
           yAxis: this.preClose,
           lineStyle: { color: txt3, type: "dotted", width: 1 },
@@ -302,6 +324,8 @@ window.ChartPanel = {
         yAxis: {
           type: "value",
           scale: true,
+          min: this.axisRange.min,
+          max: this.axisRange.max,
           axisLabel: { color: txt3, fontSize: 11 },
           splitLine: { lineStyle: { color: line } },
         },
@@ -310,12 +334,12 @@ window.ChartPanel = {
           data: this.values,
           showSymbol: false,
           lineStyle: { width: 1.8, color: accent },
-          areaStyle: this.mode === "trend" ? {
+          areaStyle: this.mode === "daily" ? undefined : {
             color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
               { offset: 0, color: this.rgba(accent, 0.22) },
               { offset: 1, color: this.rgba(accent, 0.02) },
             ]),
-          } : undefined,
+          },
           markLine: {
             silent: true,
             symbol: "none",
@@ -343,43 +367,62 @@ window.ChartPanel = {
       return `rgba(${r},${g},${b},${a})`;
     },
     title() {
-      if (this.mode === "trend") return "黄金9999 · 今日分时";
+      if (this.mode === "trend") return "黄金9999 · 在线分时（备用）";
       if (this.mode === "daily") return "黄金9999 · 历史日K（收盘价）";
-      return `本地分时 · ${this.localDay || "暂无采集"}`;
+      return `积存金 · 本地赎回价分时${this.localDay ? " · " + this.localDay : ""}`;
     },
+    fmtPrice(v) { return Number(v || 0).toFixed(2); },
   },
   template: `
-    <div class="card panel">
-      <div class="panel-head">
-        <h3>{{ title() }}</h3>
-        <div class="row" style="gap:8px">
-          <div class="seg">
-            <button :class="{on: mode === 'trend'}" @click="setMode('trend')">今日分时</button>
-            <button :class="{on: mode === 'daily'}" @click="setMode('daily')">历史日K</button>
-            <button :class="{on: mode === 'local'}" @click="setMode('local')">本地分时</button>
-          </div>
-          <select v-if="mode === 'local' && localDays.length" class="input" style="min-height:34px;width:130px"
-                  v-model="localDay" @change="load()">
+    <div class="card panel chart-card">
+      <div class="panel-head chart-head">
+        <div>
+          <h3>{{ title() }}</h3>
+          <p class="chart-subtitle">
+            {{ mode === 'local' ? '使用本机按分钟采集的工行实际赎回价，不依赖东方财富' : '黄金9999（Au99.99）仅作备用参考，与积存金并非同一报价口径' }}
+          </p>
+        </div>
+        <div class="row chart-toolbar">
+          <select v-if="mode === 'local' && localDays.length" class="input chart-day"
+                  v-model="localDay" aria-label="选择本地分时日期" @change="load()">
             <option v-for="d in localDays" :key="d" :value="d">{{ d }}</option>
           </select>
+          <div class="seg" role="group" aria-label="图表数据">
+            <button :class="{on: mode === 'local'}" :aria-pressed="mode === 'local'" @click="setMode('local')">本地分时</button>
+            <button :class="{on: mode === 'trend'}" :aria-pressed="mode === 'trend'" @click="setMode('trend')">在线分时</button>
+            <button :class="{on: mode === 'daily'}" :aria-pressed="mode === 'daily'" @click="setMode('daily')">日K</button>
+          </div>
           <button class="btn ghost sm" @click="load()">刷新</button>
         </div>
       </div>
 
-      <div v-if="loading" class="empty">
-        正在取数…<span class="hint">（在线行情偶发连接被掐，会自动重试）</span>
+      <div v-if="!loading && !error && values.length && mode !== 'daily'" class="chart-stats">
+        <span>最新 <b class="num">{{ fmtPrice(stats.latest) }}</b></span>
+        <span>最高 <b class="num up">{{ fmtPrice(stats.high) }}</b></span>
+        <span>最低 <b class="num down">{{ fmtPrice(stats.low) }}</b></span>
+        <span>均价 <b class="num">{{ fmtPrice(stats.avg) }}</b></span>
       </div>
-      <div v-else-if="error" class="empty">
+
+      <div v-if="loading" class="empty chart-empty">
+        {{ mode === 'local' ? '正在读取本地采集…' : '正在获取在线行情…' }}
+        <span v-if="mode !== 'local'" class="hint">在线接口连接不稳定时会自动重试。</span>
+      </div>
+      <div v-else-if="error" class="empty chart-empty">
         行情获取失败：{{ error }}<br>
-        <span class="hint">在线数据来自东方财富黄金9999；休市或网络受限时可切「本地分时」。</span>
+        <span v-if="mode !== 'local'" class="hint">可切回「本地分时」查看已采集记录。</span>
+        <span v-else class="hint">请确认服务端正在运行；历史采集记录不会由在线行情补齐。</span>
       </div>
-      <div v-else-if="!values.length" class="empty">
-        暂无数据。周末/节假日无在线分时；本地分时需引擎在交易时段运行后逐步积累。
+      <div v-else-if="!values.length" class="empty chart-empty">
+        {{ mode === 'local' ? '该日期暂无本地采集。' : '暂无在线数据。' }}
+        <span class="hint">本地记录只来自实际交易时段，无采集的时段留空，不用其他品种拼接。</span>
       </div>
       <div ref="box" class="chart-box" v-show="!loading && !error && values.length"></div>
 
-      <p class="hint" style="margin:12px 0 0">
-        虚线：灰色为持仓成本与昨收，蓝色为补仓计划价。三角标记为成交点位：红色朝上为补仓，绿色朝下为减仓。在线行情为黄金9999（Au99.99），与积存金走势基本重合。
-      </p>
+      <div class="chart-note">
+        <span>红色朝上三角为买入成交，绿色朝下三角为卖出成交。</span>
+        <span v-if="costOutside">持仓成本 {{ costPx.toFixed(2) }} 远离当前价格区间，未画入纵轴。</span>
+        <span v-else-if="costInRange">灰色虚线为持仓成本。</span>
+        <span v-if="mode === 'local'">无采集的时段留空，不用其他品种补齐。</span>
+      </div>
     </div>`,
 };
