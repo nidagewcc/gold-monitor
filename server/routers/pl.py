@@ -2,7 +2,7 @@
 """每日盈亏：日结价 + 交易明细逐日重算（支付宝口径）。"""
 from datetime import datetime, timedelta
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app import eastmoney, tiers
 from app.constants import EM_KLINE_TTL
@@ -28,7 +28,8 @@ def _est_daily(beg, end):
 
 
 @router.get("/daily_pl")
-def daily_pl(from_: str = "", to: str = "", user=Depends(auth.current_user)):
+def daily_pl(from_: str = Query("", alias="from"), to: str = "",
+             user=Depends(auth.current_user)):
     now = now_cn()
     today = today_str()
     to = (to or today)[:10]
