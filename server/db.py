@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS users(
     pwd_hash TEXT NOT NULL,
     salt TEXT NOT NULL,
     is_admin INTEGER NOT NULL DEFAULT 0,
+    must_change_password INTEGER NOT NULL DEFAULT 0,
+    auth_ver INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS invites(
@@ -117,6 +119,14 @@ def init_db():
     with _lock:
         c = get_conn()
         c.executescript(SCHEMA)
+        # 增量迁移：密码重置与登录会话版本
+        user_cols = {row[1] for row in c.execute("PRAGMA table_info(users)").fetchall()}
+        if "must_change_password" not in user_cols:
+            c.execute("ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0")
+            c.commit()
+        if "auth_ver" not in user_cols:
+            c.execute("ALTER TABLE users ADD COLUMN auth_ver INTEGER NOT NULL DEFAULT 0")
+            c.commit()
         # 增量迁移：为旧库补齐 trades.ts 列（可选的精确时间戳）
         cols = {row[1] for row in c.execute("PRAGMA table_info(trades)").fetchall()}
         if "ts" not in cols:

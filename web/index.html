@@ -21,7 +21,7 @@
     </div>
   </header>
 
-  <main class="app-wrap">
+  <main class="app-wrap" v-if="s.user && !mustChange">
     <div class="page-head">
       <div class="page-title">
         <h1>{{ page.title }}</h1>
@@ -65,13 +65,29 @@
     </section>
   </main>
 
+  <div v-if="mustChange" class="modal-mask">
+    <div class="modal" style="max-width:480px;max-height:calc(100vh - 40px);overflow:auto">
+      <h3>请先修改密码</h3>
+      <p class="hint" style="margin:-4px 0 16px;line-height:1.7">
+        你的密码已被管理员重置为默认临时密码。设置新密码后才能继续使用。
+        <span v-if="s.resetDefaultPassword">当前默认密码：<b class="num">{{ s.resetDefaultPassword }}</b></span>
+      </p>
+      <password-form :forced="true" submit-text="设置新密码并继续"
+                     :initial-old-password="s.resetDefaultPassword"
+                     @changed="onPasswordChanged"></password-form>
+      <div class="row" style="margin-top:10px">
+        <button class="btn ghost sm" @click="logout">退出登录</button>
+      </div>
+    </div>
+  </div>
+
   <toast-stack :items="s.toasts"></toast-stack>
 </div>
 
 <script src="/vendor/vue.global.prod.js?v=20261124a"></script>
 <script src="/vendor/echarts.min.js?v=20261124a"></script>
-<script src="/js/api.js?v=20261124a"></script>
-<script src="/js/store.js?v=20261124a"></script>
+<script src="/js/api.js?v=20261217a"></script>
+<script src="/js/store.js?v=20261217a"></script>
 <script src="/js/components/market-badge.js?v=20261124a"></script>
 <script src="/js/components/price-card.js?v=20261215a"></script>
 <script src="/js/components/position-card.js?v=20261215a"></script>
@@ -80,12 +96,13 @@
 <script src="/js/components/pl-calendar.js?v=20261215a"></script>
 <script src="/js/components/pl-workspace.js?v=20261215a"></script>
 <script src="/js/components/chart-panel.js?v=20261215a"></script>
-<script src="/js/components/settings-panel.js?v=20261215a"></script>
+<script src="/js/components/password-form.js?v=20261217a"></script>
+<script src="/js/components/settings-panel.js?v=20261217a"></script>
 <script src="/js/components/wx-panel.js?v=20261124a"></script>
-<script src="/js/components/admin-panel.js?v=20261124a"></script>
+<script src="/js/components/admin-panel.js?v=20261217a"></script>
 <script src="/js/components/calc-panel.js?v=20261215a"></script>
 <script src="/js/components/avg-down-panel.js?v=20261215a"></script>
 <script src="/js/components/calc-workspace.js?v=20261215a"></script>
-<script src="/js/app.js?v=20261215a"></script>
+<script src="/js/app.js?v=20261217a"></script>
 </body>
 </html>

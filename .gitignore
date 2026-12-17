@@ -17,6 +17,7 @@ __pycache__/
 
 # 工具与方案文档目录，不入库
 .trae/
+.openidea/
 
 # B/S 版运行时数据与密钥
 data/

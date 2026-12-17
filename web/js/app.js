@@ -37,6 +37,7 @@
     },
     computed: {
       page() { return PAGES[this.tab] || PAGES.overview; },
+      mustChange() { return !!(s.user && s.user.must_change_password); },
       sellPrice() { return (s.snapshot.prices && s.snapshot.prices.jicun_sell) || 0; },
       buyPrice() { return (s.snapshot.prices && s.snapshot.prices.jicun_active) || 0; },
       market() { return s.snapshot.market || {}; },
@@ -49,21 +50,31 @@
     },
     mounted() {
       document.documentElement.dataset.theme = this.theme;
+      this._onPwdRequired = () => {
+        if (s.user) s.user.must_change_password = true;
+      };
+      window.addEventListener("gm:password-change-required", this._onPwdRequired);
       this.boot();
     },
     beforeUnmount() {
       if (this.es) this.es.close();
+      if (this._onPwdRequired) {
+        window.removeEventListener("gm:password-change-required", this._onPwdRequired);
+      }
     },
     methods: {
       async boot() {
         try {
-          const [me, settings, position, snap] = await Promise.all([
-            api.get("/api/auth/me"),
+          const me = await api.get("/api/auth/me");
+          s.user = me;
+          // 待改密账号只允许访问 me/change-password，先停在强制改密弹层。
+          if (me.must_change_password) return;
+
+          const [settings, position, snap] = await Promise.all([
             api.get("/api/settings"),
             api.get("/api/position"),
             api.get("/api/market/snapshot"),
           ]);
-          s.user = me;
           s.settings = settings;
           s.position = position;
           s.sources = snap.sources || {};
@@ -153,6 +164,12 @@
         try { await api.put("/api/settings", { theme: next }); } catch (e) { /* 忽略 */ }
       },
 
+      onPasswordChanged() {
+        s.resetDefaultPassword = "";
+        // 新会话 Cookie 已写入，重新加载以拉取设置、持仓和行情。
+        location.reload();
+      },
+
       async logout() {
         try { await api.post("/api/auth/logout"); } catch (e) { /* 忽略 */ }
         location.href = "/login.html";
@@ -169,6 +186,7 @@
     .component("pl-calendar", window.PlCalendar)
     .component("pl-workspace", window.PlWorkspace)
     .component("chart-panel", window.ChartPanel)
+    .component("password-form", window.PasswordForm)
     .component("settings-panel", window.SettingsPanel)
     .component("wx-panel", window.WxPanel)
     .component("admin-panel", window.AdminPanel)

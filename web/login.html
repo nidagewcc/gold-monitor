@@ -37,6 +37,9 @@
       <div class="auth-msg" id="msg"></div>
       <button class="btn" id="submit-btn" type="submit" style="width:100%">登录</button>
     </form>
+    <p class="hint" id="forgot-hint" style="margin:14px 0 0;text-align:center">
+      忘记密码？请联系管理员在「设置 → 用户与密码」中重置。
+    </p>
   </div>
 </div>
 
@@ -44,6 +47,7 @@
 (function () {
   var HDR = { "Content-Type": "application/json", "X-Requested-With": "fetch" };
   var mode = "login";
+  var inviteRequired = false;
   var $ = function (id) { return document.getElementById(id); };
 
   function msg(text, cls) {
@@ -57,6 +61,8 @@
     $("tab-login").className = m === "login" ? "on" : "";
     $("tab-register").className = m === "register" ? "on" : "";
     $("submit-btn").textContent = m === "login" ? "登录" : "注册并登录";
+    $("forgot-hint").style.display = m === "login" ? "" : "none";
+    $("invite-field").style.display = (m === "register" && inviteRequired) ? "" : "none";
     msg("");
   }
 
@@ -96,7 +102,11 @@
     .catch(function () {});
   fetch("/api/auth/invite-required")
     .then(function (r) { return r.json(); })
-    .then(function (d) { if (d && d.required) $("invite-field").style.display = ""; })
+    .then(function (d) {
+      inviteRequired = !!(d && d.required);
+      $("invite-field").style.display =
+        (mode === "register" && inviteRequired) ? "" : "none";
+    })
     .catch(function () {});
 })();
 </script>

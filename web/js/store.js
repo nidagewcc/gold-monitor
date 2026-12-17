@@ -10,6 +10,7 @@
 
   window.store = Vue.reactive({
     user: null,
+    resetDefaultPassword: "", // 管理员重置自己后，在强制改密框里临时展示
     settings: null,
     position: null,
     trades: [],

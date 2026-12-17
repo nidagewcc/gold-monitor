@@ -1,7 +1,10 @@
-/* 管理员：邀请码生成、日结价维护（全局共享） */
+/* 管理员：用户密码重置、邀请码生成、日结价维护（全局共享） */
 window.AdminPanel = {
   data() {
     return {
+      users: [],
+      resettingId: null,
+      resetResult: null,
       invites: [],
       codes: [],
       settles: [],
@@ -10,8 +13,46 @@ window.AdminPanel = {
       saving: false,
     };
   },
-  mounted() { this.loadInvites(); this.loadSettles(); },
+  mounted() { this.loadUsers(); this.loadInvites(); this.loadSettles(); },
   methods: {
+    async loadUsers() {
+      try { this.users = await api.get("/api/admin/users"); }
+      catch (e) { pushToast("用户列表加载失败", e.message, "up"); }
+    },
+    async resetPassword(u) {
+      const self = !!(store.user && store.user.id === u.id);
+      const tip = `确定将「${u.username}」的密码重置为默认临时密码？\n\n` +
+        "该账号的旧登录状态会立即失效，下次登录必须修改密码。" +
+        (self ? "\n\n这是你当前登录的账号：重置后本页会要求你立即设置新密码。" : "");
+      if (!confirm(tip)) return;
+
+      this.resettingId = u.id;
+      this.resetResult = null;
+      try {
+        const d = await api.post(`/api/admin/users/${u.id}/reset-password`, {});
+        this.resetResult = {
+          username: u.username,
+          password: d.default_password,
+          self: !!d.self_reset,
+        };
+        if (d.self_reset) {
+          store.resetDefaultPassword = d.default_password;
+          store.user = { ...store.user, must_change_password: true };
+        } else {
+          await this.loadUsers();
+        }
+        pushToast("密码已重置", `${u.username} 下次登录需修改密码`, "plan");
+      } catch (e) {
+        pushToast("重置失败", e.message, "up");
+      } finally {
+        this.resettingId = null;
+      }
+    },
+    copyResult() {
+      if (!this.resetResult) return;
+      navigator.clipboard && navigator.clipboard.writeText(this.resetResult.password);
+      pushToast("已复制临时密码", this.resetResult.username, "plan");
+    },
     async loadInvites() {
       try { this.invites = await api.get("/api/admin/invites"); }
       catch (e) { pushToast("邀请码加载失败", e.message, "up"); }
@@ -63,6 +104,45 @@ window.AdminPanel = {
   },
   template: `
     <div class="stack">
+      <div class="card panel">
+        <div class="panel-head">
+          <h3>用户与密码</h3>
+          <span class="hint">可重置任意账号（含管理员）；重置为默认密码，下次登录必须修改</span>
+        </div>
+        <div v-if="resetResult" class="calc-result" style="margin:0 0 14px">
+          <div class="line"><span>已重置账号</span><b>{{ resetResult.username }}</b></div>
+          <div class="line">
+            <span>默认临时密码</span>
+            <b class="num">{{ resetResult.password }}
+              <button class="btn ghost sm" style="min-height:26px;padding:0 8px"
+                      @click="copyResult">复制</button>
+            </b>
+          </div>
+          <p class="hint" style="margin:8px 0 0">旧登录状态已失效；该账号下次登录后必须修改密码。</p>
+        </div>
+        <div v-if="!users.length" class="empty">还没有用户。</div>
+        <div v-else class="table-wrap" style="margin-top:0">
+          <table class="data">
+            <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>状态</th><th>创建时间</th><th></th></tr></thead>
+            <tbody>
+              <tr v-for="u in users" :key="u.id">
+                <td class="num">{{ u.id }}</td>
+                <td>{{ u.username }}</td>
+                <td><span class="tag" :class="u.is_admin ? 'sell' : ''">{{ u.is_admin ? '管理员' : '用户' }}</span></td>
+                <td><span class="tag" :class="u.must_change_password ? 'sell' : 'buy'">{{ u.must_change_password ? '待改密' : '正常' }}</span></td>
+                <td class="hint">{{ u.created_at }}</td>
+                <td style="text-align:right">
+                  <button class="btn ghost sm" :disabled="resettingId === u.id"
+                          @click="resetPassword(u)">
+                    {{ resettingId === u.id ? "重置中…" : "重置为默认密码" }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card panel">
         <div class="panel-head">
           <h3>邀请码</h3>

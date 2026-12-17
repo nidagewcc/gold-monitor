@@ -17,6 +17,7 @@ window.SettingsPanel = {
   computed: {
     sources() { return store.sources || {}; },
     isAdmin() { return !!(store.user && store.user.is_admin); },
+    username() { return (store.user && store.user.username) || ""; },
     theme() { return (store.settings && store.settings.theme) || "light"; },
   },
   watch: {
@@ -46,9 +47,21 @@ window.SettingsPanel = {
         this.saving = false;
       }
     },
+    onPasswordChanged(user) {
+      store.user = user;
+      pushToast("密码已修改", "其他设备上的旧登录状态已失效", "plan");
+    },
   },
   template: `
     <div class="stack">
+      <div class="card panel">
+        <div class="panel-head">
+          <h3>账号安全</h3>
+          <span class="hint">当前账号：{{ username }}</span>
+        </div>
+        <password-form @changed="onPasswordChanged"></password-form>
+      </div>
+
       <div class="card panel">
         <div class="panel-head">
           <h3>监控设置</h3>

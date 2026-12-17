@@ -63,6 +63,7 @@ docker compose up -d --build
 | `SECRET_KEY` | 签发登录 Cookie 的密钥，换成随机长串：`openssl rand -hex 32` |
 | `COOKIE_SECURE` | HTTPS 用 `true`；纯 HTTP 调试必须 `false`，否则登录后立刻掉线 |
 | `INVITE_REQUIRED` | 是否要求邀请码注册。**首个账号也需要邀请码**，首次部署先设 `false`，注册管理员后再改回 |
+| `DEFAULT_RESET_PASSWORD` | 管理员重置账号后的默认临时密码，至少 6 位；未设置时为 `gold123456`，用户下次登录必须修改 |
 | `DB_PATH` | 容器内数据库路径，默认 `/app/data/gold.db` |
 
 - 应用只监听 `127.0.0.1:8000`，**用 `http://公网IP:8000` 是访问不通的**：由宿主机 Nginx 终止 HTTPS 并反代，示例见 [deploy/nginx.example.conf](deploy/nginx.example.conf)。临时调试可把 compose 端口改为 `"8000:8000"` 并放行防火墙/安全组，验完改回。
@@ -82,13 +83,23 @@ docker compose logs -f --tail=100
 
 ### 忘记密码 / 查看账号
 
-```bash
-# 查看已有账号
-docker compose exec gold-monitor python -c "from server import db; print(db.fetch_all('SELECT id,username,is_admin FROM users'))"
+**还能登录管理员**：进入「设置 → 用户与密码」，可以查看所有用户名，并把任意账号（包括其他管理员或自己）重置为默认临时密码。重置后该账号的旧登录状态全部失效，下次登录必须设置新密码；默认临时密码由 `DEFAULT_RESET_PASSWORD` 配置。
 
-# 交互式重置密码（不留 shell 历史）
-docker compose exec -it gold-monitor python -c "import getpass; from server import db, auth; u=input('用户名: '); p=getpass.getpass('新密码: '); h,s=auth.hash_password(p); print('已重置' if db.execute_rowcount('UPDATE users SET pwd_hash=?, salt=? WHERE username=?',(h,s,u)) else '用户名不存在')"
+**所有管理员都进不去**：在服务器项目根目录用命令行兜底，无需登录网页：
+
+```bash
+# 查看账号：用户名、角色、是否待改密
+docker compose -f deploy/docker-compose.yml exec gold-monitor \
+  python scripts/reset_password.py --list
+
+# 把指定账号重置为默认临时密码
+docker compose -f deploy/docker-compose.yml exec gold-monitor \
+  python scripts/reset_password.py --user 用户名
 ```
+
+若已先 `cd deploy/`，直接执行 `docker compose exec gold-monitor python scripts/reset_password.py ...` 即可。
+
+本机直接运行时，在项目根目录执行 `python scripts/reset_password.py --list` 或 `python scripts/reset_password.py --user 用户名`；若设置过 `DB_PATH`，需带上同一个环境变量。
 
 ---
 
@@ -140,7 +151,7 @@ server/             FastAPI
 └─ routers/         auth market portfolio trades plans settings wx admin pl stream
 
 web/                Vue 3 无构建前端（vendor 内置 Vue/ECharts）
-scripts/            import_legacy.py
+scripts/            import_legacy.py / reset_password.py
 deploy/             Dockerfile / compose / .env 示例 / Nginx 示例
 gold_monitor.py     旧桌面版，保留作对照
 ```
@@ -152,6 +163,7 @@ gold_monitor.py     旧桌面版，保留作对照
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
 | POST | `/api/auth/register` `/api/auth/login` `/api/auth/logout` | 注册 / 登录 / 退出 |
+| POST | `/api/auth/change-password` | 本人修改密码（需当前密码） |
 | GET | `/api/market/snapshot` | 当前价、时段、日结状态 |
 | GET | `/api/market/chart?mode=trend\|daily\|local` | 分时 / 日K / 本地分时 |
 | GET | `/api/stream` | SSE：`tick` `alert` `plan` `settle_locked` `market_state` |
@@ -162,6 +174,8 @@ gold_monitor.py     旧桌面版，保留作对照
 | GET/PUT | `/api/settings` | 每用户设置 |
 | GET/PUT/POST | `/api/wx` `/api/wx/test` | 微信推送（appsecret 不回传） |
 | GET/PUT | `/api/settles` `/api/settles/{day}` | 日结价（写仅管理员） |
+| GET | `/api/admin/users` | 用户列表（仅管理员） |
+| POST | `/api/admin/users/{id}/reset-password` | 重置为默认临时密码（仅管理员） |
 | GET/POST | `/api/admin/invites` | 邀请码 |
 
 所有非 GET 的 `/api/*` 请求必须带 `X-Requested-With: fetch`（配合 SameSite Cookie 防 CSRF）。

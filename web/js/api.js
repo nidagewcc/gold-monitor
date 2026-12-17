@@ -22,12 +22,18 @@
     }
     let data = null;
     try { data = await resp.json(); } catch (e) { /* 空响应 */ }
-    if (resp.status === 401 && !url.startsWith("/api/auth/")) {
+    const isLoginAttempt = url === "/api/auth/login" || url === "/api/auth/register";
+    if (resp.status === 401 && !isLoginAttempt) {
       location.href = "/login.html";
-      throw new Error("未登录");
+      throw new Error("未登录或登录已失效");
     }
     if (!resp.ok) {
-      throw new Error((data && data.detail) || "请求失败（" + resp.status + "）");
+      const detail = data && data.detail;
+      const message = typeof detail === "string" ? detail : detail && detail.message;
+      if (resp.status === 403 && detail && detail.code === "PASSWORD_CHANGE_REQUIRED") {
+        window.dispatchEvent(new CustomEvent("gm:password-change-required"));
+      }
+      throw new Error(message || "请求失败（" + resp.status + "）");
     }
     return data;
   }
